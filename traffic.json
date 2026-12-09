@@ -564,7 +564,7 @@
       }
     },
     "2026-12-09": {
-      "collected_at": "2026-12-09T09:18:24Z",
+      "collected_at": "2026-12-09T11:30:14Z",
       "views": {
         "count": 1933,
         "uniques": 307
@@ -576,8 +576,8 @@
     }
   },
   "collection": {
-    "last_attempt_at": "2026-12-09T09:18:24Z",
+    "last_attempt_at": "2026-12-09T11:30:14Z",
     "last_attempt_status": "success",
-    "last_success_at": "2026-12-09T09:18:24Z"
+    "last_success_at": "2026-12-09T11:30:14Z"
   }
 }
