@@ -573,11 +573,22 @@
         "count": 974,
         "uniques": 377
       }
+    },
+    "2026-12-10": {
+      "collected_at": "2026-12-10T12:43:31Z",
+      "views": {
+        "count": 1933,
+        "uniques": 307
+      },
+      "clones": {
+        "count": 974,
+        "uniques": 377
+      }
     }
   },
   "collection": {
-    "last_attempt_at": "2026-12-09T11:30:14Z",
+    "last_attempt_at": "2026-12-10T12:43:31Z",
     "last_attempt_status": "success",
-    "last_success_at": "2026-12-09T11:30:14Z"
+    "last_success_at": "2026-12-10T12:43:31Z"
   }
 }
