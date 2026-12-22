@@ -54,10 +54,9 @@ def test_declaration_identity_facts_timestamp_and_nonce(monkeypatch):
     assert provider() == provider() == "synthetic-token"
     payload = observed[0][0].decode()
     assert payload == observed[1][0].decode()
-    assert "&iid=MDEyMzQ1Njc4OWFiY2RlZg&" in payload
-    assert "&ts=1700000000000&" in payload
-    assert "&os=MTQ&dm=TU9ERUw&" in payload
-    assert "&mf=TUZS&bd=QkQ&sl=34&sb=0&" in payload
+    assert payload.startswith("!v=2&es=288904575606514493&ts=1700000000000&")
+    assert payload.endswith("&iid=MDEyMzQ1Njc4OWFiY2RlZg")
+    assert "&st=Android&sv=2.0.3&ai=korailplus&os=MTQ&dm=TU9ERUw&" in payload
     assert [nonce for _, nonce in observed] == [5, 6]
     assert provider.device_id not in repr(provider)
 

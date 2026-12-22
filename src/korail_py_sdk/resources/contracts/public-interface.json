@@ -6999,7 +6999,7 @@
           "init": true,
           "kw_only": false,
           "compare": true,
-          "default": "7.0.10"
+          "default": "7.1.5"
         },
         {
           "name": "proxy",
@@ -7153,7 +7153,7 @@
           "name": "app_version",
           "kind": "POSITIONAL_OR_KEYWORD",
           "annotation": "str | None",
-          "default": "7.0.10"
+          "default": "7.1.5"
         },
         {
           "name": "proxy",

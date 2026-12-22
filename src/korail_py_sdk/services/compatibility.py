@@ -33,7 +33,7 @@ def ordinary_reservation(config, arguments, steps, forms):
         form["Version"] = "250722001"
     if config.lang is not None:
         form["lang"] = config.lang
-    if config.app_version not in (None, "7.0.10"):
+    if config.app_version not in (None, "7.1.5"):
         form["AppVersion"] = config.app_version
     passengers = sorted(
         (

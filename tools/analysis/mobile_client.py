@@ -27,7 +27,7 @@ BASE = "https://smart.letskorail.com"
 SCHEDULE_PATH = "/classes/com.korail.mobile.seatMovie.ScheduleView"
 TOKEN_HEADER = "x-dynapath-m-token"
 USER_AGENT = "korailtalk"
-APP_VERSION = "7.0.10"
+APP_VERSION = "7.1.5"
 WIRE_VERSION = "250722001"
 SDK_VERSION = "v1.0.3"
 DEVICE_MODEL = "SM-S911N"
@@ -159,10 +159,10 @@ class MobileScheduleClient:
         payload = "&".join(
             [
                 "!v=2",
-                "es=893617653734745139",
+                "es=288904575606514493",
                 f"ts={now_ms}",
                 "st=Android",
-                "sv=2.0.1",
+                "sv=2.0.3",
                 "ai=korailplus",
                 f"os={b64(OS_RELEASE)}",
                 f"dm={b64(DEVICE_MODEL)}",
