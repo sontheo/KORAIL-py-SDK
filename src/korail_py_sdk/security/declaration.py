@@ -15,6 +15,7 @@ from hashlib import sha256
 
 _BUILD_CONSTANT = b"9a330fd663b62c5f888a7ce76ac7202d93f646b4e0bd605cd4183278ca4ca888"
 _DIGITS = "TeFOuQBxj1qRUHwKkymSY8l3psvCzAL5tofNcihg9WDG072EZ4bVad6rJnPXIM"
+_PAIR_DIGITS = tuple(a + b for a in _DIGITS for b in _DIGITS)
 
 
 def encode_declaration(payload: bytes, nonce: int) -> str:
@@ -24,21 +25,44 @@ def encode_declaration(payload: bytes, nonce: int) -> str:
     if type(nonce) is not int or not 0 <= nonce < 2**32:
         raise ValueError("Declaration nonce must be an unsigned 32-bit integer")
     prefix = nonce.to_bytes(4, "little")
+    base_hash = sha256(_BUILD_CONSTANT + prefix)
     encrypted = bytearray()
-    for offset in range(0, len(payload), 32):
-        mask = sha256(_BUILD_CONSTANT + prefix + (offset // 32).to_bytes(4, "big")).digest()
-        encrypted.extend(value ^ mask[index] for index, value in enumerate(payload[offset : offset + 32]))
-    frame = prefix + sha256(_BUILD_CONSTANT + prefix + encrypted).digest()[:3] + encrypted
+    for block_index, offset in enumerate(range(0, len(payload), 32)):
+        block_hash = base_hash.copy()
+        block_hash.update(block_index.to_bytes(4, "big"))
+        mask = block_hash.digest()
+        chunk = payload[offset : offset + 32]
+        n = len(chunk)
+        encrypted.extend((int.from_bytes(chunk, "big") ^ int.from_bytes(mask[:n], "big")).to_bytes(n, "big"))
+    mac_hash = base_hash.copy()
+    mac_hash.update(encrypted)
+    frame = prefix + mac_hash.digest()[:3] + encrypted
     output = ["201"]
-    for offset in range(0, len(frame), 4):
-        word = frame[offset : offset + 4]
-        number = int.from_bytes(word, "big")
-        width = (0, 2, 3, 5, 6)[len(word)]
-        digits = [_DIGITS[0]] * width
-        for index in range(width - 1, -1, -1):
-            number, digit = divmod(number, 62)
-            digits[index] = _DIGITS[digit]
-        output.extend(digits)
+    append = output.append
+    pairs = _PAIR_DIGITS
+    digits = _DIGITS
+    full_end = len(frame) & ~3
+    for offset in range(0, full_end, 4):
+        hi, lo = divmod(int.from_bytes(frame[offset : offset + 4], "big"), 3844)
+        top, mid = divmod(hi, 3844)
+        append(pairs[top])
+        append(pairs[mid])
+        append(pairs[lo])
+    rem = len(frame) - full_end
+    if rem:
+        number = int.from_bytes(frame[full_end:], "big")
+        if rem == 1:
+            append(pairs[number])
+        elif rem == 2:
+            hi, lo = divmod(number, 3844)
+            append(digits[hi])
+            append(pairs[lo])
+        else:
+            hi, lo = divmod(number, 3844)
+            top, mid = divmod(hi, 3844)
+            append(digits[top])
+            append(pairs[mid])
+            append(pairs[lo])
     return "".join(output)
 
 
@@ -57,6 +81,8 @@ class DeclarationTokenProvider:
     board: str = ""
     sdk_int: int = 37
     strongbox: bool = False
+    op_id: int = 288904575606514493
+    sdk_version: str = "2.0.3"
     timestamp_ms_provider: Callable[[], int] | None = field(default=None, repr=False, compare=False)
     nonce_provider: Callable[[], int] | None = field(default=None, repr=False, compare=False)
     _managed: bool = field(default=False, repr=False, compare=False)
@@ -71,71 +97,31 @@ class DeclarationTokenProvider:
             raise ValueError("Invalid declaration SDK level")
         if type(self.strongbox) is not bool:
             raise ValueError("Declaration StrongBox flag must be boolean")
+        if type(self.op_id) is not int or not 0 < self.op_id < 2**63:
+            raise ValueError("Declaration op id must be a positive 64-bit integer")
+        if not isinstance(self.sdk_version, str) or not self.sdk_version or "&" in self.sdk_version:
+            raise ValueError("Declaration SDK version must be nonempty field text")
         for provider in (self.timestamp_ms_provider, self.nonce_provider):
             if provider is not None and not callable(provider):
                 raise TypeError("Declaration input providers must be callable")
+        suffix = (
+            f"&st=Android&sv={self.sdk_version}&ai=korailplus"
+            f"&os={self._b64(self.release)}"
+            f"&dm={self._b64(self.model)}"
+            f"&iid={self._b64(self.device_id)}"
+        )
+        object.__setattr__(
+            self, "_template", (f"!v=2&es={self.op_id}&ts=".encode("ascii"), suffix.encode("ascii"))
+        )
 
     @staticmethod
     def _b64(value: str) -> str:
         return base64.urlsafe_b64encode(value.encode("utf-8")).decode("ascii").rstrip("=")
-
-    def _prefix(self, stamp: int, op_id: int) -> list[str]:
-        return ["!v=2", f"es={op_id}", f"ts={stamp}", "st=Android", "sv=2.0.1", "ai=korailplus"]
-
-    def _data_facts(self, stamp: int) -> list[str]:
-        facts = self._prefix(stamp, 893617653734745139)
-        facts.extend(
-            (
-                f"os={self._b64(self.release)}",
-                f"dm={self._b64(self.model)}",
-                f"iid={self._b64(self.device_id)}",
-            )
-        )
-        return facts
-
-    def _login_facts(self, stamp: int) -> list[str]:
-        facts = self._prefix(stamp, 893617653734745139)
-        facts.extend(
-            (
-                f"os={self._b64(self.release)}",
-                f"dm={self._b64(self.model)}",
-                f"iid={self._b64(self.device_id)}",
-                f"mf={self._b64(self.manufacturer)}",
-                f"bd={self._b64(self.board)}",
-                f"sl={self.sdk_int}",
-                f"sb={int(self.strongbox)}",
-                "kl=990094375841594426",
-            )
-        )
-        return facts
-
-    def _default_facts(self, stamp: int) -> list[str]:
-        facts = self._prefix(stamp, 288904575606514493)
-        facts.extend(
-            (
-                f"os={self._b64(self.release)}",
-                f"dm={self._b64(self.model)}",
-                f"iid={self._b64(self.device_id)}",
-                f"mf={self._b64(self.manufacturer)}",
-                f"bd={self._b64(self.board)}",
-                f"sl={self.sdk_int}",
-                f"sb={int(self.strongbox)}",
-                "kl=990094375841594426",
-                "ec=978212327729758430",
-            )
-        )
-        return facts
 
     def __call__(self, context=None) -> str:
         stamp = self.timestamp_ms_provider() if self.timestamp_ms_provider else time.time_ns() // 1_000_000
         nonce = self.nonce_provider() if self.nonce_provider else secrets.randbits(32)
         if type(stamp) is not int or not 0 <= stamp < 2**63:
             raise ValueError("Invalid declaration timestamp")
-        path = getattr(context, "path", "") if context is not None else ""
-        if context is None:
-            facts = self._default_facts(stamp)
-        elif "login.Login" in path:
-            facts = self._login_facts(stamp)
-        else:
-            facts = self._data_facts(stamp)
-        return encode_declaration("&".join(facts).encode("ascii"), nonce)
+        prefix, suffix = self._template
+        return encode_declaration(prefix + str(stamp).encode("ascii") + suffix, nonce)
