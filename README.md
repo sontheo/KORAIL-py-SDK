@@ -97,9 +97,10 @@ src/
     ├── protocol/        Request compilation and response decoding
     ├── transport/       HTTP, curl adaptation and queue admission
     ├── models/          Value objects, exceptions and type declarations
-    ├── configuration/   Device and environment settings
     ├── security/        Password transformation and token serialization
-    ├── messages/        Localized message lookup
+    ├── configuration.py Device and environment settings
+    ├── maintenance.py   Service cooldown and recovery probe policy
+    ├── messages.py      Localized message lookup
     └── resources/       Protocol contracts and vendor message data
 ```
 

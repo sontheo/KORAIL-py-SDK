@@ -148,7 +148,7 @@ def _post_init(self):
 
 
 def _display(self):
-    from korail_py_sdk.messages.catalog import resolve_error_message
+    from korail_py_sdk.messages import resolve_error_message
 
     return resolve_error_message(self.h_msg_cd, self.h_msg_txt)
 

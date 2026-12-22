@@ -7,14 +7,44 @@ import re
 from collections import defaultdict
 from collections.abc import Mapping
 from functools import lru_cache
+from typing import Any
 
 from korail_py_sdk.models.errors import KorailProtocolError
 from korail_py_sdk.protocol.schema import load
 
 MISSING = object()
+_BASE_RESPONSE_CLS = None
+_INT_RE = re.compile(r"-?[0-9]+")
+_DIGITS_RE = re.compile(r"[0-9]+")
 
 
-def path_value(raw, path):
+def decode_envelope(raw: Any) -> Any:
+    global _BASE_RESPONSE_CLS
+    if _BASE_RESPONSE_CLS is None:
+        from korail_py_sdk.models.records import BaseKorailResponse
+
+        _BASE_RESPONSE_CLS = BaseKorailResponse
+    if type(raw) is not dict and not isinstance(raw, Mapping):
+        error = KorailProtocolError("Response JSON must be an object")
+        error.raw = raw
+        raise error
+    fields = []
+    for key in ("h_msg_cd", "h_msg_txt", "strResult"):
+        value = raw.get(key)
+        if value is not None and type(value) is not str:
+            try:
+                if type(value) is not int:
+                    raise ValueError
+                value = str(value)
+            except ValueError:
+                error = KorailProtocolError("Invalid response envelope field")
+                error.raw = raw
+                raise error from None
+        fields.append(value)
+    return _BASE_RESPONSE_CLS(fields[0], fields[1], fields[2], raw)
+
+
+def path_value(raw: Any, path: Any) -> Any:
     keys = iter(path or ())
     for key in keys:
         if key == "*":
@@ -38,18 +68,25 @@ def path_value(raw, path):
     return raw
 
 
-def scalar(value, kind="str", *, required=False):
-    valid = type(value) in (str, int, float) if kind == "float" else type(value) in (str, int)
+def scalar(value: Any, kind: str = "str", *, required: bool = False) -> Any:
+    value_type = type(value)
+    if kind == "str":
+        if value_type is str:
+            return value
+        if value_type is int:
+            return str(value)
+        if required:
+            raise KorailProtocolError("Response contains an invalid required scalar")
+        return None
+    valid = value_type in (str, int, float) if kind == "float" else value_type in (str, int)
     if not valid:
         if required:
             raise KorailProtocolError("Response contains an invalid required scalar")
         return None
-    if kind == "str":
-        return str(value)
-    if kind == "int" and required and isinstance(value, str) and re.fullmatch(r"-?[0-9]+", value) is None:
+    if kind == "int" and required and value_type is str and _INT_RE.fullmatch(value) is None:
         raise KorailProtocolError("Response contains an invalid integer")
     try:
-        return {"int": int, "float": float}[kind](value)
+        return int(value) if kind == "int" else float(value)
     except (ValueError, OverflowError) as error:
         if required:
             raise KorailProtocolError("Response contains an invalid number") from error
@@ -91,7 +128,7 @@ EXPLICIT = {
 }
 
 
-def _enforce(name, raw):
+def _enforce(name: str, raw: Any) -> None:
     rules = load("validation-rules")
     for kind in ("required", "not_null"):
         for path in rules[kind].get(name, ()):
@@ -105,7 +142,7 @@ def _enforce(name, raw):
 
 
 @lru_cache(maxsize=None)
-def _plan(name):
+def _plan(name: str) -> Any:
     from korail_py_sdk.models.records import CONTRACT, REGISTRY
 
     spec = CONTRACT["models"][name]
@@ -121,12 +158,12 @@ def _plan(name):
     return REGISTRY[name], plans
 
 
-def decode(name, raw):
+def decode(name: str, raw: Any) -> Any:
     try:
         return _decode(name, raw)
-    except KorailProtocolError as error:
-        if error.raw is None:
-            error.raw = raw
+    except KorailProtocolError as protocol_error:
+        if protocol_error.raw is None:
+            protocol_error.raw = raw
         raise
     except (TypeError, ValueError, OverflowError) as cause:
         error = KorailProtocolError(f"Invalid response value in {name}")
@@ -134,20 +171,18 @@ def decode(name, raw):
         raise error from cause
 
 
-def _decode(name, raw):
+def _decode(name: str, raw: Any) -> Any:
     if name == "BaseKorailResponse":
-        from korail_py_sdk.protocol.envelope import decode_envelope
-
         return decode_envelope(raw)
-    if not isinstance(raw, Mapping):
+    if type(raw) is not dict and not isinstance(raw, Mapping):
         error = KorailProtocolError("Expected a response object")
         error.raw = raw
         raise error
     for key in ("strResult", "h_msg_cd", "h_msg_txt"):
         val = raw.get(key)
-        if val is not None:
+        if val is not None and type(val) is not str:
             try:
-                if type(val) not in (str, int):
+                if type(val) is not int:
                     raise ValueError
                 str(val)
             except ValueError:
@@ -156,6 +191,8 @@ def _decode(name, raw):
                 )
                 error.raw = raw
                 raise error from None
+    if name in {"TrainSummary", "TrainSearchMetadata"}:
+        return _decode_flat(name, raw)
     if name in {"TrainSearchResult", "TransferSearchResult"}:
         return decode_search(name, raw)
     _enforce(name, raw)
@@ -182,8 +219,6 @@ def _decode(name, raw):
             not isinstance(row, Mapping) or "prsFlg" not in row for row in raw["prsList"]
         ):
             raise KorailProtocolError("Ticket retrieval row is missing its result")
-    if name in {"TrainSummary", "TrainSearchMetadata"}:
-        return _decode_flat(name, raw)
     if (
         name in {"LimousineScheduleResponse", "LimousineSeatInventoryResponse"}
         and raw.get("strResult") != "SUCC"
@@ -205,7 +240,7 @@ def _decode(name, raw):
     defaults = rules["missing_defaults"].get(name, {})
     lenient = rules["lenient_collections"].get(name, ())
     skip_rows = rules.get("skip_non_object_rows", {}).get(name, ())
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
     for f, path, annotation, nested in plans:
         key = f["name"]
         if key == "raw":
@@ -297,10 +332,10 @@ def _decode(name, raw):
         kwargs["settlement_list_is_null"] = "stlList" in raw and raw["stlList"] is None
     if name == "ReservationHoldResponse":
 
-        def money(value):
+        def money(value: Any) -> int | None:
             if type(value) is int:
                 return value if value >= 0 else None
-            if isinstance(value, str) and re.fullmatch(r"[0-9]+", value):
+            if isinstance(value, str) and _DIGITS_RE.fullmatch(value):
                 return int(value)
             return None
 
@@ -334,27 +369,33 @@ def _decode(name, raw):
 
 
 @lru_cache(maxsize=3)
-def _flat_plan(name):
+def _flat_plan(name: str) -> Any:
     cls, fields = _plan(name)
     return cls, tuple((field["name"], path[0]) for field, path, _, _ in fields if path and len(path) == 1)
 
 
-def _decode_flat(name, raw):
-    # Train rows have a flat, optional scalar schema. Skipping absent fields
-    # preserves constructor defaults and avoids the general collection decoder.
+def _decode_flat(name: str, raw: Any) -> Any:
     cls, fields = _flat_plan(name)
-    values = {"raw": raw}
+    values: dict[str, Any] = {"raw": raw}
     if name == "TrainSummary":
         values["train_no"] = ""
+    raw_get = raw.get
+    missing = MISSING
     for field, wire in fields:
-        item = raw.get(wire, MISSING)
-        if item is not MISSING:
-            converted = scalar(item)
-            values[field] = converted if field != "train_no" or converted is not None else ""
+        item = raw_get(wire, missing)
+        if item is missing:
+            continue
+        item_type = type(item)
+        if item_type is str:
+            values[field] = item
+        elif item_type is int:
+            values[field] = str(item)
+        elif field != "train_no":
+            values[field] = None
     return cls(**values)
 
 
-def decode_search(name, raw):
+def decode_search(name: str, raw: Any) -> Any:
     from korail_py_sdk.models.records import REGISTRY
 
     rows = path_value(raw, ["trn_infos", "trn_info"])
@@ -374,7 +415,7 @@ def decode_search(name, raw):
         "metadata": decode("TrainSearchMetadata", raw),
     }
     if name == "TransferSearchResult":
-        groups = defaultdict(list)
+        groups: dict[Any, list[Any]] = defaultdict(list)
         for train in trains:
             groups[train.train_sequence].append(train)
         common["itineraries"] = [

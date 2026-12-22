@@ -16,10 +16,10 @@ from korail_py_sdk.api.facade import ReservationResource as ReservationResource
 from korail_py_sdk.api.facade import StationResource as StationResource
 from korail_py_sdk.api.facade import TicketResource as TicketResource
 from korail_py_sdk.api.facade import TrainResource as TrainResource
-from korail_py_sdk.configuration.device import build_config_from_env as build_config_from_env
-from korail_py_sdk.configuration.device import build_config_from_profile as build_config_from_profile
-from korail_py_sdk.messages.catalog import get_error_message as get_error_message
-from korail_py_sdk.messages.catalog import resolve_error_message as resolve_error_message
+from korail_py_sdk.configuration import build_config_from_env as build_config_from_env
+from korail_py_sdk.configuration import build_config_from_profile as build_config_from_profile
+from korail_py_sdk.messages import get_error_message as get_error_message
+from korail_py_sdk.messages import resolve_error_message as resolve_error_message
 from korail_py_sdk.models.errors import KorailAccountLockedError as KorailAccountLockedError
 from korail_py_sdk.models.errors import KorailAlreadyProcessedError as KorailAlreadyProcessedError
 from korail_py_sdk.models.errors import KorailApiError as KorailApiError

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import re
 from enum import Enum
+from typing import Any
 
 from korail_py_sdk.models import errors as E
 
 
-def text(value, label):
+def text(value: object, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise E.KorailProtocolError(f"{label} must be nonempty text")
     try:
@@ -18,7 +19,7 @@ def text(value, label):
     return value
 
 
-def number(value, label, *, minimum=0):
+def number(value: object, label: str, *, minimum: int = 0) -> int:
     if type(value) is bool or not isinstance(value, (str, int)):
         raise E.KorailProtocolError(f"{label} must be an integer")
     if isinstance(value, str) and re.fullmatch(r"-?[0-9]+", value) is None:
@@ -34,5 +35,5 @@ def number(value, label, *, minimum=0):
     return result
 
 
-def _value(item):
+def _value(item: Any) -> Any:
     return item.value if isinstance(item, Enum) else item

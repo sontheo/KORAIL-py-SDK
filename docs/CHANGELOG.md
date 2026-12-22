@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — 2026-12-22
+
+- Extend strict mypy checks to SDK modules and align internal type declarations with runtime behavior.
+- Simplify SDK configuration, messages, protocol and transport internals.
+- Include the Korail+ 7.1.5 declaration and application metadata update published in 0.1.3.
+
 ## 0.1.2 — 2026-11-28
 
 - Use request-specific declaration token profiles for login and data operations.

@@ -1,14 +1,18 @@
 """Observed ordinary-reservation wire profile, selected before transmission."""
 
-from korail_py_sdk.models.records import _DefaultProtocolVersion
+from typing import Any
+
+from korail_py_sdk.models.records import KorailConfig, _DefaultProtocolVersion
 from korail_py_sdk.security.declaration import DeclarationTokenProvider
 
 
-def uses_declaration(config):
+def uses_declaration(config: KorailConfig) -> bool:
     return config.dynapath.enabled and isinstance(config.dynapath.token_provider, DeclarationTokenProvider)
 
 
-def ordinary_reservation(config, arguments, steps, forms):
+def ordinary_reservation(
+    config: KorailConfig, arguments: dict[str, Any], steps: list[dict[str, Any]], forms: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     if (
         not uses_declaration(config)
         or steps[-1]["path"] not in config.dynapath.allowlist_paths

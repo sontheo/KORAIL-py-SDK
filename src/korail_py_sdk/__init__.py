@@ -5,8 +5,8 @@ from typing import Callable, Literal
 from korail_py_sdk.api.annotations import install as _install_annotations
 from korail_py_sdk.api.client import KorailClient
 from korail_py_sdk.api.facade import Korail, ReservationResource, StationResource, TicketResource, TrainResource
-from korail_py_sdk.configuration.device import build_config_from_env, build_config_from_profile
-from korail_py_sdk.messages.catalog import get_error_message, resolve_error_message
+from korail_py_sdk.configuration import build_config_from_env, build_config_from_profile
+from korail_py_sdk.messages import get_error_message, resolve_error_message
 from korail_py_sdk.models import errors
 from korail_py_sdk.models.records import CONTRACT, REGISTRY
 
@@ -28,7 +28,7 @@ CommuterInfoRequest = (
 )
 DynapathTokenProvider = Callable[[REGISTRY["DynapathRequestContext"]], str | None]
 
-__version__ = "0.1.2"
+__version__ = "0.1.4"
 __all__ = CONTRACT["exports"]
 
 _install_annotations(globals())

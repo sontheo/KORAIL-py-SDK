@@ -10,6 +10,11 @@ from typing import Any, Callable, Literal, Mapping, Self, Sequence
 
 import httpx
 
+CONTRACT: dict[str, Any]
+REGISTRY: dict[str, Any]
+
+class _DefaultProtocolVersion(str): ...
+
 class KorailReservationJobType(str, Enum):
     IMMEDIATE = "1101"
     STANDBY = "1102"

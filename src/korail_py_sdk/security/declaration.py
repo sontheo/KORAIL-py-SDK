@@ -12,6 +12,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from hashlib import sha256
+from typing import TYPE_CHECKING
+
+from korail_py_sdk.models.records import DynapathRequestContext
 
 _BUILD_CONSTANT = b"9a330fd663b62c5f888a7ce76ac7202d93f646b4e0bd605cd4183278ca4ca888"
 _DIGITS = "TeFOuQBxj1qRUHwKkymSY8l3psvCzAL5tofNcihg9WDG072EZ4bVad6rJnPXIM"
@@ -87,7 +90,10 @@ class DeclarationTokenProvider:
     nonce_provider: Callable[[], int] | None = field(default=None, repr=False, compare=False)
     _managed: bool = field(default=False, repr=False, compare=False)
 
-    def __post_init__(self):
+    if TYPE_CHECKING:
+        _template: tuple[bytes, bytes] = field(init=False)
+
+    def __post_init__(self) -> None:
         for value in (self.device_id, self.model, self.release, self.manufacturer, self.board):
             if not isinstance(value, str) or len(value) > 1024:
                 raise ValueError("Invalid declaration device fact")
@@ -118,7 +124,7 @@ class DeclarationTokenProvider:
     def _b64(value: str) -> str:
         return base64.urlsafe_b64encode(value.encode("utf-8")).decode("ascii").rstrip("=")
 
-    def __call__(self, context=None) -> str:
+    def __call__(self, context: DynapathRequestContext | None = None) -> str:
         stamp = self.timestamp_ms_provider() if self.timestamp_ms_provider else time.time_ns() // 1_000_000
         nonce = self.nonce_provider() if self.nonce_provider else secrets.randbits(32)
         if type(stamp) is not int or not 0 <= stamp < 2**63:

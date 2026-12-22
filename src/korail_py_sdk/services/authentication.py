@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from typing import Any
 
 from korail_py_sdk.models import errors as E
 from korail_py_sdk.models.records import KorailSession, LoginCryptoInfo
@@ -12,7 +13,7 @@ from korail_py_sdk.protocol.schema import load
 from korail_py_sdk.security.passwords import transform_login_password
 
 
-def infer_login_input_flag(member_no):
+def infer_login_input_flag(member_no: object) -> str:
     if not isinstance(member_no, str):
         raise E.KorailProtocolError("Login ID must contain digits only or be an email address")
     if re.fullmatch(r"[0-9]+", member_no):
@@ -23,17 +24,26 @@ def infer_login_input_flag(member_no):
 
 
 class KorailSessionClient:
-    def __init__(self, http):
+    def __init__(self, http: Any) -> None:
         self.http = http
-        self.current = None
-        self.pending = None
+        self.current: KorailSession | None = None
+        self.pending: E.KorailAuthContinuationRequired | None = None
 
-    def clear(self):
+    def clear(self) -> None:
         self.current = None
         self.pending = None
         self.http.cookies.clear()
 
-    def login(self, member_no, password, *, input_flag=None, check_valid_pw="Y", cust_id="", etr_path=""):
+    def login(
+        self,
+        member_no: str,
+        password: str,
+        *,
+        input_flag: str | None = None,
+        check_valid_pw: str = "Y",
+        cust_id: str = "",
+        etr_path: str = "",
+    ) -> KorailSession:
         flag = input_flag if input_flag is not None else infer_login_input_flag(member_no)
         self.clear()
         try:
@@ -78,12 +88,12 @@ class KorailSessionClient:
             code = response.h_msg_cd
             raw = response.raw
             if code in {"WRC000116", "WRC000420"}:
-                error = E.KorailAuthContinuationRequired(
+                continuation = E.KorailAuthContinuationRequired(
                     raw.get("strRedirectUrl") if isinstance(raw.get("strRedirectUrl"), str) else "", raw=raw
                 )
-                error.code = code
-                self.pending = error
-                raise error
+                continuation.code = code
+                self.pending = continuation
+                raise continuation
             if code not in {"IRZ000001", "S200"}:
                 mapped = E.classify_app_error(code, response.h_msg_txt, raw=raw)
                 if code == "WRC000390":
@@ -99,7 +109,7 @@ class KorailSessionClient:
                 error.code, error.raw = code, raw
                 raise error
 
-            def identifier(key):
+            def identifier(key: str) -> str | None:
                 val = scalar(raw.get(key))
                 return val if val and val.strip() else None
 
@@ -113,7 +123,7 @@ class KorailSessionClient:
             self.clear()
             raise
 
-    def logout(self):
+    def logout(self) -> None:
         try:
             if self.current is not None:
                 self.http.post_form(

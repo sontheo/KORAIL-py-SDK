@@ -6,9 +6,10 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.padding import PKCS7
 
 from korail_py_sdk.models.errors import KorailProtocolError
+from korail_py_sdk.models.records import LoginCryptoInfo
 
 
-def transform_login_password(password, info):
+def transform_login_password(password: str, info: LoginCryptoInfo) -> str:
     if not isinstance(password, str) or not isinstance(info.key, str):
         raise KorailProtocolError("Password and encryption key must be text")
     try:

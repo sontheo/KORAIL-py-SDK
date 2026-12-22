@@ -1,16 +1,19 @@
 """Compile immutable field mappings once and render fresh forms per request."""
 
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 from korail_py_sdk.models.errors import KorailProtocolError
 
 CONFIG_FIELDS = {"Device": "device", "Version": "version", "AppVersion": "app_version", "Key": "key"}
-_PLANS = {}
+Getter = Callable[[Any, dict[Any, Any]], Any]
+_PLANS: dict[int, tuple[dict[str, Any], "FormPlan"]] = {}
 
 
-def read_path(obj, path):
+def read_path(obj: Any, path: Sequence[str | int]) -> Any:
     for part in path:
         if obj is None:
             return None
@@ -25,36 +28,37 @@ def read_path(obj, path):
     return obj.value if isinstance(obj, Enum) else obj
 
 
-def source(path):
+def source(path: Sequence[str | int]) -> Getter:
     if len(path) == 1:
         key = path[0]
 
-        def get(context, arguments):
+        def get_one(context: Any, arguments: dict[Any, Any]) -> Any:
             value = arguments.get(key)
             return value.value if isinstance(value, Enum) else value
 
-        return get
+        return get_one
     if len(path) == 2 and isinstance(path[1], str):
-        key, attribute = path
+        key = path[0]
+        attribute = path[1]
 
-        def get(context, arguments):
+        def get_attribute(context: Any, arguments: dict[Any, Any]) -> Any:
             obj = arguments.get(key)
             value = obj.get(attribute) if isinstance(obj, dict) else getattr(obj, attribute, None)
             return value.value if isinstance(value, Enum) else value
 
-        return get
+        return get_attribute
 
-    def get(context, arguments):
+    def get(context: Any, arguments: dict[Any, Any]) -> Any:
         return read_path(arguments, path)
 
     return get
 
 
-def expression(term):
+def expression(term: dict[str, Any]) -> Getter:
     if "parts" in term:
         parts = tuple(part if isinstance(part, str) else source(part["source"]) for part in term["parts"])
 
-        def composite(context, arguments):
+        def composite(context: Any, arguments: dict[Any, Any]) -> str:
             return "".join(
                 part if isinstance(part, str) else str(part(context, arguments) or "") for part in parts
             )
@@ -66,7 +70,7 @@ def expression(term):
     if transform is None and template is None:
         return getter
 
-    def converted(context, arguments):
+    def converted(context: Any, arguments: dict[Any, Any]) -> Any:
         value = getter(context, arguments)
         if value is None:
             return None
@@ -81,27 +85,27 @@ def expression(term):
     return converted
 
 
-def member_card(context, arguments):
+def member_card(context: Any, arguments: dict[Any, Any]) -> Any:
     return context.session.current.member_card_no if context.session.current else None
 
 
-def customer(context, arguments):
+def customer(context: Any, arguments: dict[Any, Any]) -> Any:
     return context._require_customer_no("Account query")
 
 
-def timestamp(context, arguments):
+def timestamp(context: Any, arguments: dict[Any, Any]) -> Any:
     value = arguments.get("timestamp_ms")
     return int(time.time() * 1000) if value is None else value
 
 
 @dataclass(frozen=True, slots=True)
 class FormPlan:
-    template: dict
-    config_fields: tuple
-    fields: tuple
+    template: dict[str, Any]
+    config_fields: tuple[tuple[str, str], ...]
+    fields: tuple[tuple[str, Getter], ...]
     has_language: bool
 
-    def render(self, context, arguments, include_language):
+    def render(self, context: Any, arguments: dict[Any, Any], include_language: bool) -> dict[str, Any]:
         if not self.template:
             return {}
         result = self.template.copy()
@@ -125,7 +129,7 @@ class FormPlan:
         return result
 
 
-def compile_form(recipe):
+def compile_form(recipe: dict[str, Any]) -> FormPlan:
     identity = id(recipe)
     cached = _PLANS.get(identity)
     if cached is not None:

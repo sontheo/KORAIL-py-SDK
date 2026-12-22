@@ -14,7 +14,7 @@ import httpx
 from korail_py_sdk.models import records
 
 
-def resolve(text, namespace=None):
+def resolve(text: str, namespace: dict[str, typing.Any] | None = None) -> typing.Any:
     if text == "<class 'inspect._empty'>":
         return inspect.Signature.empty
     text = re.sub(r"<(?:class|enum) '([^']+)'>", r"\1", text)
@@ -29,14 +29,10 @@ def resolve(text, namespace=None):
         "Self": typing.Self,
         **(namespace or {}),
     }
-    # The expressions come exclusively from bundled package data, never an HTTP
-    # response, environment value, or caller-supplied annotation.
     return eval(text, names)
 
 
-def attach(function, spec, namespace):
-    # Type aliases are public values, not functions. Python 3.14's unified
-    # Union objects do not permit assigning function annotation attributes.
+def attach(function: typing.Any, spec: dict[str, typing.Any], namespace: dict[str, typing.Any]) -> None:
     if typing.get_origin(function) is not None:
         return
     annotations = {
@@ -57,7 +53,7 @@ def attach(function, spec, namespace):
         )
 
 
-def install(namespace):
+def install(namespace: dict[str, typing.Any]) -> None:
     from korail_py_sdk.services import authentication as session
 
     for name, spec in records.CONTRACT["client"].items():

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from korail_py_sdk.models.errors import KorailProtocolError
+from korail_py_sdk.models.records import DynapathRequestContext
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ class PreparedRequestSigner:
             raise TypeError("signer must be callable")
         self._signer = signer
 
-    def __call__(self, context):
+    def __call__(self, context: DynapathRequestContext) -> str:
         raise KorailProtocolError("Prepared request signer requires a prepared request")
 
     def sign(self, request: SigningRequest) -> str:

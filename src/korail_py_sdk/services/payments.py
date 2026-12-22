@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Any
 
 from korail_py_sdk.models import errors as E
 from korail_py_sdk.services.validation import number, text
 
 
-def _payment(arguments, form):
+def _payment(arguments: dict[str, Any], form: dict[str, Any]) -> None:
     hold, card = arguments["hold"], arguments["card"]
     if hold.str_result != "SUCC" or not hold.payable:
         raise E.KorailProtocolError("Payment requires a successful hold; standby holds cannot be paid")

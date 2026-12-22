@@ -4,28 +4,33 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from hashlib import sha256
+from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
 from korail_py_sdk.maintenance import SERVICE_STATUS_PATH, default_policy, http_error_details
 from korail_py_sdk.models import errors as E
-from korail_py_sdk.protocol.envelope import decode_envelope
+from korail_py_sdk.models.records import DynapathRequestContext, KorailConfig
+from korail_py_sdk.protocol.codec import decode_envelope
 from korail_py_sdk.protocol.schema import load
+from korail_py_sdk.security.signing import PreparedRequestSigner, SigningRequest
 from korail_py_sdk.transport.curl import build_transport
 
+_BLOCKED_DYNAPATH_CODES = frozenset({"-1203", "-1406", "-2000", "-8004", "-8005", "-8201", "-8202", "-8203"})
+_DYNAPATH_ALLOWLIST = frozenset(load("constants")["DYNAPATH_ALLOWLIST_PATHS"]["items"])
 
-def _dynapath_rejection_code(raw, *, protected):
-    blocked_codes = {"-1203", "-1406", "-2000", "-8004", "-8005", "-8201", "-8202", "-8203"}
+
+def _dynapath_rejection_code(raw: dict[str, Any], *, protected: bool) -> str | None:
     explicit = raw.get("dynaPathResultCode")
     explicit = str(explicit) if type(explicit) in (int, str) else None
     macro = raw.get("h_msg_cd") == "macro_err1"
-    if explicit in blocked_codes or (macro and explicit not in (None, "", "0")):
+    if explicit in _BLOCKED_DYNAPATH_CODES or (macro and explicit not in (None, "", "0")):
         return explicit
     if protected or macro:
         for name in ("code", "h_msg_cd"):
             value = raw.get(name)
-            if type(value) in (int, str) and str(value) in blocked_codes:
+            if type(value) in (int, str) and str(value) in _BLOCKED_DYNAPATH_CODES:
                 return str(value)
     if macro:
         return "macro_err1"
@@ -33,10 +38,8 @@ def _dynapath_rejection_code(raw, *, protected):
 
 
 def parse_base_response(
-    raw, *, raise_on_fail=True, require_envelope=True, require_result=None, common_out=None
-):
-    if require_result is not None:
-        require_envelope = require_result
+    raw: Any, *, raise_on_fail: bool = True, require_envelope: bool = True, common_out: bool | None = None
+) -> Any:
     response = decode_envelope(raw)
     if "strResult" in raw and response.str_result not in {"SUCC", "FAIL"}:
         error = E.KorailProtocolError("Invalid strResult in response envelope")
@@ -56,13 +59,17 @@ def parse_base_response(
 
 
 class KorailHttpClient:
-    def __init__(self, config=None, *, transport=None, maintenance=None):
-        from korail_py_sdk.models.records import KorailConfig
-
+    def __init__(
+        self,
+        config: KorailConfig | None = None,
+        *,
+        transport: httpx.BaseTransport | None = None,
+        maintenance: Any = None,
+    ) -> None:
         self.config = config or KorailConfig()
         self.maintenance = maintenance if maintenance is not None else default_policy()
         chosen = build_transport(self.config, transport)
-        options = {
+        options: dict[str, Any] = {
             "base_url": self.config.base_url,
             "timeout": self.config.timeout,
             "follow_redirects": False,
@@ -70,15 +77,12 @@ class KorailHttpClient:
         }
         if self.config.proxy is not None:
             options["trust_env"] = False
-            if chosen is None:
-                options["proxy"] = self.config.proxy
         self.client = httpx.Client(**options)
-        self._client = self.client
         self.client.headers.clear()
         self.cookies = self.client.cookies
         self._closed = False
-        self._endpoint_urls = {}
-        self._dynapath_generator = None
+        self._endpoint_urls: dict[str, tuple[httpx.URL, httpx.URL]] = {}
+        self._dynapath_generator: Any = None
         if self.config.dynapath.token_settings is not None:
             from korail_py_sdk.security.legacy import DynapathTokenGenerator
 
@@ -88,12 +92,12 @@ class KorailHttpClient:
                 random_text_provider=self.config.dynapath.random_text_provider,
             )
 
-    def close(self):
+    def close(self) -> None:
         if not self._closed:
             self._closed = True
             self.client.close()
 
-    def common_fields(self):
+    def common_fields(self) -> dict[str, str]:
         c = self.config
         fields = {"Device": c.device, "Version": c.version}
         if c.app_version is not None:
@@ -103,7 +107,15 @@ class KorailHttpClient:
             fields["lang"] = c.lang
         return fields
 
-    def _headers(self, route, include_dynapath, method="POST", *, version=None, request=None):
+    def _headers(
+        self,
+        route: str,
+        include_dynapath: bool,
+        method: str = "POST",
+        *,
+        version: str | None = None,
+        request: httpx.Request | None = None,
+    ) -> dict[str, str]:
         c = self.config
         headers = {"User-Agent": c.user_agent, "Accept-Encoding": "gzip", "Connection": "Keep-Alive"}
         paths = c.dynapath.allowlist_paths
@@ -112,8 +124,6 @@ class KorailHttpClient:
                 raise E.KorailDynaPathRequiredError("Login needs a configured protocol token")
             provider = c.dynapath.token_provider or self._dynapath_generator
             if c.dynapath.enabled and provider is not None:
-                from korail_py_sdk.security.signing import PreparedRequestSigner, SigningRequest
-
                 if isinstance(provider, PreparedRequestSigner):
                     if request is None:
                         raise E.KorailProtocolError("Request must be prepared before signing")
@@ -130,8 +140,6 @@ class KorailHttpClient:
                             "Request hooks and client authentication cannot modify signed requests"
                         )
                     return headers
-                from korail_py_sdk.models.records import DynapathRequestContext
-
                 context = DynapathRequestContext(
                     method=method,
                     path=route,
@@ -153,18 +161,18 @@ class KorailHttpClient:
 
     def exchange(
         self,
-        route,
-        fields=None,
+        route: str,
+        fields: Any = None,
         *,
-        method="POST",
-        include_common=True,
-        include_dynapath=False,
-        require_envelope=True,
-        raise_on_fail=True,
-        omit_empty_fields=True,
-        query=None,
-        content_type="application/x-www-form-urlencoded",
-    ):
+        method: str = "POST",
+        include_common: bool = True,
+        include_dynapath: bool = False,
+        require_envelope: bool = True,
+        raise_on_fail: bool = True,
+        omit_empty_fields: bool = True,
+        query: Any = None,
+        content_type: str | None = "application/x-www-form-urlencoded",
+    ) -> Any:
         if self._closed:
             raise E.KorailProtocolError("Client is closed")
         if route == SERVICE_STATUS_PATH:
@@ -197,36 +205,62 @@ class KorailHttpClient:
 
     def _exchange(
         self,
-        route,
-        fields=None,
+        route: str,
+        fields: Any = None,
         *,
-        method="POST",
-        include_common=True,
-        include_dynapath=False,
-        require_envelope=True,
-        raise_on_fail=True,
-        omit_empty_fields=True,
-        query=None,
-        content_type="application/x-www-form-urlencoded",
-    ):
-        if self._closed:
-            raise E.KorailProtocolError("Client is closed")
-        pairs = list(self.common_fields().items()) if include_common else []
+        method: str = "POST",
+        include_common: bool = True,
+        include_dynapath: bool = False,
+        require_envelope: bool = True,
+        raise_on_fail: bool = True,
+        omit_empty_fields: bool = True,
+        query: Any = None,
+        content_type: str | None = "application/x-www-form-urlencoded",
+    ) -> Any:
+        pairs: list[tuple[str, Any]] = list(self.common_fields().items()) if include_common else []
         if fields:
-            pairs.extend(fields.items() if isinstance(fields, Mapping) else fields)
-        flat = []
+            pairs.extend(fields.items() if type(fields) is dict or isinstance(fields, Mapping) else fields)
+        flat: list[tuple[str, str]] = []
+        append = flat.append
+        wire_version = None
         for key, values in pairs:
-            for item in values if isinstance(values, (list, tuple)) else [values]:
-                if omit_empty_fields and item in (None, ""):
+            value_type = type(values)
+            if value_type is str:
+                if values or not omit_empty_fields:
+                    append((key, values))
+                    if key == "Version":
+                        wire_version = values
+                continue
+            items = (
+                values
+                if value_type is list or value_type is tuple or isinstance(values, (list, tuple))
+                else (values,)
+            )
+            for item in items:
+                if omit_empty_fields and (item is None or item == ""):
                     continue
-                flat.append(
-                    (key, "" if item is None else str(item).lower() if isinstance(item, bool) else str(item))
+                item_type = type(item)
+                encoded = (
+                    item
+                    if item_type is str
+                    else ""
+                    if item is None
+                    else ("true" if item else "false")
+                    if item_type is bool
+                    else str(item)
                 )
-        wire_version = next((value for key, value in reversed(flat) if key == "Version"), None)
-        headers = {}
-        if content_type is not None:
-            headers["Content-Type"] = content_type
-        options = {"headers": headers}
+                append((key, encoded))
+                if key == "Version":
+                    wire_version = encoded
+        provider = self.config.dynapath.token_provider or self._dynapath_generator
+        deferred_signing = isinstance(provider, PreparedRequestSigner)
+        if deferred_signing:
+            headers = {"Content-Type": content_type} if content_type is not None else {}
+        else:
+            headers = self._headers(route, include_dynapath, method, version=wire_version)
+            if content_type is not None:
+                headers["Content-Type"] = content_type
+        options: dict[str, Any] = {"headers": headers}
         if query:
             options["params"] = query
         if method == "GET":
@@ -235,22 +269,23 @@ class KorailHttpClient:
             options["content"] = urlencode(flat).encode("utf-8")
         try:
             request = self.client.build_request(method, self._endpoint_url(method, route), **options)
-            request.headers.update(
-                self._headers(route, include_dynapath, method, version=wire_version, request=request)
-            )
+            if deferred_signing:
+                request.headers.update(
+                    self._headers(route, include_dynapath, method, version=wire_version, request=request)
+                )
             response = self.client.send(request)
-        except (httpx.HTTPError, httpx.InvalidURL) as error:
-            raise E.KorailTransportError("HTTP exchange failed; transaction outcome may be unknown") from error
+        except (httpx.HTTPError, httpx.InvalidURL) as cause:
+            raise E.KorailTransportError("HTTP exchange failed; transaction outcome may be unknown") from cause
         try:
             raw = response.json()
         except (ValueError, UnicodeError):
-            error = E.KorailProtocolError("Response body is not valid JSON")
+            error: E.KorailApiError = E.KorailProtocolError("Response body is not valid JSON")
             error.raw = response.content
             if not response.is_success:
                 error = E.KorailTransportError("HTTP server returned an error response")
                 error.raw = response.content
             raise http_error_details(error, response, self.maintenance.clock())
-        protected = route in load("constants")["DYNAPATH_ALLOWLIST_PATHS"]["items"]
+        protected = route in _DYNAPATH_ALLOWLIST
         if isinstance(raw, dict):
             blocked = _dynapath_rejection_code(raw, protected=protected or include_dynapath)
             if blocked:
@@ -271,8 +306,8 @@ class KorailHttpClient:
                 require_envelope=require_envelope,
                 common_out=common or require_envelope,
             )
-        except E.KorailApiError as error:
-            http_error_details(error, response, self.maintenance.clock())
+        except E.KorailApiError as cause:
+            http_error_details(cause, response, self.maintenance.clock())
             raise
         # A maintenance response must stop multi-step operations even when the
         # caller requested an inspectable business-failure envelope.
@@ -282,7 +317,7 @@ class KorailHttpClient:
                 raise http_error_details(error, response, self.maintenance.clock())
         return result
 
-    def _endpoint_url(self, method, route):
+    def _endpoint_url(self, method: str, route: str) -> str | httpx.URL:
         # Resolve static endpoints once through httpx's public URL semantics.
         # Request headers, cookies, tokens and query arguments remain per-call.
         if self.client.params:
@@ -297,11 +332,11 @@ class KorailHttpClient:
         self._endpoint_urls[route] = (base, url)
         return url
 
-    def post_form(self, route, form=None, **kwargs):
+    def post_form(self, route: str, form: Any = None, **kwargs: Any) -> Any:
         return self.exchange(route, form, **kwargs)
 
-    def post_mutation_form(self, route, form=None, **kwargs):
+    def post_mutation_form(self, route: str, form: Any = None, **kwargs: Any) -> Any:
         return self.exchange(route, form, **kwargs)
 
-    def get(self, route, params=None, **kwargs):
+    def get(self, route: str, params: Any = None, **kwargs: Any) -> Any:
         return self.exchange(route, params, method="GET", **kwargs)

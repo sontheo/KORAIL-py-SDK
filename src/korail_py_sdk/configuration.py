@@ -2,13 +2,19 @@
 
 import os
 from dataclasses import replace
+from typing import Literal, cast
 
 from korail_py_sdk.models.records import KorailConfig, KorailDeviceProfile
 
 
 def build_dalvik_user_agent(
-    release="17", model="SM-S948N", build_id="CP2A.260605.016", *, os_release=None, device_model=None
-):
+    release: str = "17",
+    model: str = "SM-S948N",
+    build_id: str = "CP2A.260605.016",
+    *,
+    os_release: str | None = None,
+    device_model: str | None = None,
+) -> str:
     if os_release is not None:
         release = os_release
     if device_model is not None:
@@ -22,7 +28,9 @@ def build_dalvik_user_agent(
     return f"Dalvik/2.1.0 (Linux; U; {suffix})"
 
 
-def build_config_from_profile(profile, *, base=None):
+def build_config_from_profile(
+    profile: KorailDeviceProfile, *, base: KorailConfig | None = None
+) -> KorailConfig:
     config = base or KorailConfig()
     from korail_py_sdk.security.declaration import DeclarationTokenProvider
     from korail_py_sdk.security.diagnostic import diagnostic_token
@@ -66,17 +74,18 @@ def build_config_from_profile(profile, *, base=None):
     )
 
 
-def build_config_from_env(*, prefix="KORAIL_", base=None):
-    def required(suffix):
+def build_config_from_env(*, prefix: str = "KORAIL_", base: KorailConfig | None = None) -> KorailConfig:
+    def required(suffix: str) -> str:
         name = prefix + suffix
         val = os.environ.get(name)
         if not val:
             raise RuntimeError(f"{name} is required for KORAIL live DynaPath")
         return val
 
-    def integer(suffix, fallback):
+    def integer(suffix: str, fallback: int) -> int:
         try:
-            return int(os.environ.get(prefix + suffix, fallback))
+            value = os.environ.get(prefix + suffix)
+            return int(value if value is not None else fallback)
         except ValueError:
             raise ValueError("Invalid device configuration integer") from None
 
@@ -90,15 +99,22 @@ def build_config_from_env(*, prefix="KORAIL_", base=None):
         width=integer("DEVICE_WIDTH", config.device_width),
         height=integer("DEVICE_HEIGHT", config.device_height),
     )
-    changes = {
-        "dynapath_mode": os.environ.get(prefix + "DYNAPATH_MODE", config.dynapath_mode),
-        "transport_profile": os.environ.get(prefix + "TRANSPORT_PROFILE", config.transport_profile),
-        "proxy": os.environ.get(prefix + "PROXY") or None,
-        "base_url": os.environ.get(prefix + "BASE_URL", config.base_url),
-        "advertising_id": os.environ.get(prefix + "ADVERTISING_ID", config.advertising_id),
-        "user_agent": os.environ.get(prefix + "USER_AGENT", config.user_agent),
-    }
-    result = build_config_from_profile(profile, base=replace(config, **changes))
+    configured = replace(
+        config,
+        dynapath_mode=cast(
+            Literal["legacy", "v2-diagnostic", "v2-declaration"],
+            os.environ.get(prefix + "DYNAPATH_MODE", config.dynapath_mode),
+        ),
+        transport_profile=cast(
+            Literal["httpx", "okhttp"],
+            os.environ.get(prefix + "TRANSPORT_PROFILE", config.transport_profile),
+        ),
+        proxy=os.environ.get(prefix + "PROXY") or None,
+        base_url=os.environ.get(prefix + "BASE_URL", config.base_url),
+        advertising_id=os.environ.get(prefix + "ADVERTISING_ID", config.advertising_id),
+        user_agent=os.environ.get(prefix + "USER_AGENT", config.user_agent),
+    )
+    result = build_config_from_profile(profile, base=configured)
     queue_agent = os.environ.get(prefix + "NETFUNNEL_USER_AGENT")
     if queue_agent:
         result = replace(result, netfunnel_user_agent=queue_agent)

@@ -3,10 +3,11 @@
 import json
 from functools import lru_cache
 from importlib.resources import files
+from typing import Any
 
 
 @lru_cache(maxsize=None)
-def load(name: str):
+def load(name: str) -> Any:
     return json.loads(
         files("korail_py_sdk")
         .joinpath(

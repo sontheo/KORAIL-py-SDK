@@ -4,18 +4,25 @@ The wire uses seven-bit character atoms, base-161 blocks, base-30 output,
 and a factoradic permutation for each message's alphabet.
 """
 
+from __future__ import annotations
+
 import secrets
 import string
 import time
 from collections import deque
+from collections.abc import Callable, Sequence
 from functools import lru_cache
+from typing import TYPE_CHECKING, cast
 from urllib.parse import quote_plus
 
 from korail_py_sdk.models.errors import KorailProtocolError
 from korail_py_sdk.protocol.schema import load
 
+if TYPE_CHECKING:
+    from korail_py_sdk.models.records import DynapathRequestContext, DynapathTokenSettings
 
-def string_to_xa1s(data):
+
+def string_to_xa1s(data: str) -> list[int]:
     atoms = []
     for cp in map(ord, data):
         if 0xD800 <= cp <= 0xDFFF:
@@ -29,7 +36,7 @@ def string_to_xa1s(data):
     return atoms
 
 
-def make_dynapath_key(text):
+def make_dynapath_key(text: str) -> int:
     seed = 0
     for cp in map(ord, text):
         low_word = cp & 65535
@@ -38,7 +45,7 @@ def make_dynapath_key(text):
 
 
 @lru_cache(maxsize=64)
-def make_encode_table(seed, radix, alphabet):
+def make_encode_table(seed: int, radix: int, alphabet: str) -> str:
     pool = list(alphabet[:radix])
     selected = []
     for size in range(radix, 0, -1):
@@ -47,18 +54,25 @@ def make_encode_table(seed, radix, alphabet):
     return "".join(selected)
 
 
-def encode_normal_be(data, table, *, i8=161, i9=30, i10=2):
+def encode_normal_be(data: str, table: str, *, i8: int = 161, i9: int = 30, i10: int = 2) -> str:
     if i10 < 1 or i9 < 2 or len(table) < i9:
         raise KorailProtocolError("Invalid protocol radix settings")
-    atoms = data.encode("ascii") if data.isascii() else string_to_xa1s(data)
-    symbols = []
+    atoms: Sequence[int] = data.encode("ascii") if data.isascii() else string_to_xa1s(data)
+    symbols: list[str] = []
     if i10 == 2:
-        for offset in range(0, len(atoms), 2):
-            block = atoms[offset : offset + 2]
-            packed = block[0] * i8 + block[1] if len(block) == 2 else block[0]
-            if len(block) == 2:
-                symbols.append(table[(packed // (i9 * i9)) % i9])
-            symbols.extend((table[(packed // i9) % i9], table[packed % i9]))
+        append = symbols.append
+        length = len(atoms)
+        even = length & ~1
+        for offset in range(0, even, 2):
+            packed = atoms[offset] * i8 + atoms[offset + 1]
+            q, r = divmod(packed, i9)
+            append(table[(q // i9) % i9])
+            append(table[q % i9])
+            append(table[r])
+        if length & 1:
+            packed = atoms[-1]
+            append(table[(packed // i9) % i9])
+            append(table[packed % i9])
         return "".join(symbols)
     for offset in range(0, len(atoms), i10):
         block = atoms[offset : offset + i10]
@@ -67,15 +81,21 @@ def encode_normal_be(data, table, *, i8=161, i9=30, i10=2):
     return "".join(symbols)
 
 
-def build_dynapath_prefix(*, table, table_index=1, i11=2, i12=30):
+def build_dynapath_prefix(*, table: str, table_index: int = 1, i11: int = 2, i12: int = 30) -> str:
     return chr(97 + table_index) + "".join(table[index] for index in (2, 37, i11, i12 - 1))
 
 
-def java_urlencode(value):
+def java_urlencode(value: str) -> str:
     return quote_plus(value, safe="*").replace("~", "%7E")
 
 
-def generate_dynapath_token(settings, *, timestamp_ms=None, random_text=None, recent_intervals=()):
+def generate_dynapath_token(
+    settings: DynapathTokenSettings,
+    *,
+    timestamp_ms: int | None = None,
+    random_text: str | None = None,
+    recent_intervals: Sequence[int] = (),
+) -> str:
     stamp = int(time.time() * 1000) if timestamp_ms is None else timestamp_ms
     noise = (
         "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(4))
@@ -127,22 +147,28 @@ def generate_dynapath_token(settings, *, timestamp_ms=None, random_text=None, re
     )
 
 
-def generate_dynapath_encoding_table(index=1):
+def generate_dynapath_encoding_table(index: int = 1) -> str:
     try:
-        return load("legacy-protocol")["alphabets"][str(index)]
+        return cast(str, load("legacy-protocol")["alphabets"][str(index)])
     except KeyError:
         raise ValueError("Unsupported protocol alphabet index") from None
 
 
 class DynapathTokenGenerator:
-    def __init__(self, settings, *, timestamp_ms_provider=None, random_text_provider=None):
+    def __init__(
+        self,
+        settings: DynapathTokenSettings,
+        *,
+        timestamp_ms_provider: Callable[[], int] | None = None,
+        random_text_provider: Callable[[], str] | None = None,
+    ) -> None:
         self.settings = settings
         self._time = timestamp_ms_provider or (lambda: int(time.time() * 1000))
         self._noise = random_text_provider
         self._previous = int(settings.app_start_ts)
-        self._intervals = deque(maxlen=5)
+        self._intervals: deque[int] = deque(maxlen=5)
 
-    def __call__(self, context=None):
+    def __call__(self, context: DynapathRequestContext | None = None) -> str:
         now = self._time()
         self._intervals.append(now - self._previous)
         self._previous = now

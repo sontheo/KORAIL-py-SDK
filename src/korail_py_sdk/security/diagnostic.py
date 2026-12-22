@@ -3,26 +3,28 @@
 import base64
 import re
 
+from korail_py_sdk.models.records import DynapathRequestContext
+
 NATIVE_UNAVAILABLE_STATE = 165489088780120535
 
 
-def urlsafe_b64(data):
+def urlsafe_b64(data: bytes) -> str:
     if not isinstance(data, bytes):
         raise TypeError("Diagnostic metadata must be bytes")
     return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
 def diagnostic_header(
-    state,
-    app_id="korailplus",
+    state: int,
+    app_id: str = "korailplus",
     *,
-    os_version=None,
-    device_model=None,
-    install_id=None,
-    manufacturer=None,
-    board=None,
-    sdk_int=None,
-):
+    os_version: bytes | None = None,
+    device_model: bytes | None = None,
+    install_id: bytes | None = None,
+    manufacturer: bytes | None = None,
+    board: bytes | None = None,
+    sdk_int: int | None = None,
+) -> str:
     if type(state) is not int:
         raise TypeError("State must be an integer")
     if not -(1 << 63) <= state < 1 << 63:
@@ -46,7 +48,7 @@ def diagnostic_header(
     return "2!" + "&".join(f"{k}={v}" for k, v in fields)
 
 
-def diagnostic_token(context=None):
+def diagnostic_token(context: DynapathRequestContext | None = None) -> str:
     # This is an observed compatibility marker, not a native or hardware signature.
     # Restrict it to the read-only endpoint for which acceptance was measured.
     if context is not None and context.path == "/classes/com.korail.mobile.seatMovie.ScheduleView":

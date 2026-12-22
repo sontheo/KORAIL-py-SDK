@@ -2,32 +2,33 @@
 
 import re
 from html.parser import HTMLParser
+from typing import cast
 
 
 class _Text(HTMLParser):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.fragments = []
+        self.fragments: list[str] = []
         self.hidden = 0
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"script", "style"}:
             self.hidden += 1
         elif tag in {"br", "p", "div", "li"}:
             self.fragments.append("\n")
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: str) -> None:
         if tag in {"script", "style"} and self.hidden:
             self.hidden -= 1
         elif tag in {"p", "div", "li"}:
             self.fragments.append("\n")
 
-    def handle_data(self, data):
+    def handle_data(self, data: str) -> None:
         if not self.hidden:
             self.fragments.append(data)
 
 
-def plain_text(message):
+def plain_text(message: object) -> str:
     if not isinstance(message, str):
         return ""
     parser = _Text()
@@ -39,7 +40,7 @@ def plain_text(message):
     ).strip()
 
 
-def _locale(language):
+def _locale(language: object) -> str:
     key = language.replace("_", "-").split("-", 1)[0].lower() if isinstance(language, str) else ""
     key = {"jp": "ja", "cn": "zh"}.get(key, key)
     if key not in {"ko", "en", "ja", "zh"}:
@@ -47,15 +48,15 @@ def _locale(language):
     return key
 
 
-def get_error_message(code, *, language="ko"):
+def get_error_message(code: str | None, *, language: str = "ko") -> str | None:
     from korail_py_sdk.protocol.schema import load
 
     locale = _locale(language)
     translations = load("messages").get(code, {})
-    return translations.get(locale) or translations.get("ko")
+    return cast(str | None, translations.get(locale) or translations.get("ko"))
 
 
-def resolve_error_message(code, message=None, *, language="ko"):
+def resolve_error_message(code: str | None, message: object = None, *, language: str = "ko") -> str | None:
     locale = _locale(language)
     displayed = plain_text(message) or plain_text(get_error_message(code, language=language))
     if displayed:

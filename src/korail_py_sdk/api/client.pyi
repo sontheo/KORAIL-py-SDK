@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import collections.abc
+import inspect
 import typing
 from dataclasses import dataclass
 from datetime import datetime
@@ -15,7 +16,13 @@ from korail_py_sdk.models.records import *
 from korail_py_sdk.services.authentication import KorailSessionClient
 from korail_py_sdk.transport.http import KorailHttpClient
 
+def _signature(spec: dict[str, Any]) -> inspect.Signature: ...
+def order_fields(values: dict[str, Any], order: Sequence[str]) -> dict[str, Any]: ...
+
 class KorailClient:
+    def _build(
+        self, recipe: str, arguments: dict[str, Any], *, include_language: bool = ...
+    ) -> dict[str, Any]: ...
     config: KorailConfig
     session: KorailSessionClient
     http: KorailHttpClient

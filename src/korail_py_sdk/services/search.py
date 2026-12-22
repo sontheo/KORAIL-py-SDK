@@ -4,19 +4,20 @@ from __future__ import annotations
 
 from datetime import datetime
 from functools import lru_cache
+from typing import Any
 
 from korail_py_sdk.models import errors as E
 
 
 @lru_cache(maxsize=1024)
-def _departure(date, clock):
+def _departure(date: str, clock: str) -> None:
     try:
         datetime.strptime(date + clock, "%Y%m%d%H%M%S")
     except (ValueError, TypeError) as error:
         raise E.KorailProtocolError("Invalid search departure date or time") from error
 
 
-def _search(arguments, form):
+def _search(arguments: dict[str, Any], form: dict[str, Any]) -> None:
     query = arguments["query"]
     if not isinstance(query.departure_date, str) or not isinstance(query.departure_time, str):
         raise E.KorailProtocolError("Invalid search departure date or time")

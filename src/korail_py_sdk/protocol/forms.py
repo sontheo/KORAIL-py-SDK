@@ -1,6 +1,7 @@
 """Pure form adapters; they never construct connection pools or send requests."""
 
 from types import SimpleNamespace
+from typing import Any
 
 from korail_py_sdk.api.client import KorailClient, _signature, order_fields
 from korail_py_sdk.models.records import CONTRACT
@@ -8,8 +9,8 @@ from korail_py_sdk.protocol.schema import load
 from korail_py_sdk.services.operations import prepare
 
 
-def build(operation, config, supplied):
-    context = object.__new__(KorailClient)
+def build(operation: str, config: Any, supplied: dict[str, Any]) -> Any:
+    context: Any = object.__new__(KorailClient)
     context.config = config
     context.session = SimpleNamespace(current=None)
     signature = _signature(CONTRACT["client"][operation])
@@ -27,10 +28,10 @@ def build(operation, config, supplied):
         if "txtGdNo" not in order:
             order.insert(order.index("hidFreeFlg"), "txtGdNo")
 
-    def encode(value):
+    def encode(value: Any) -> str:
         return str(value).lower() if isinstance(value, bool) else str(value)
 
-    result = {}
+    result: dict[str, str | list[str]] = {}
     for key, val in forms[-1].items():
         if val is None or (
             val == ""

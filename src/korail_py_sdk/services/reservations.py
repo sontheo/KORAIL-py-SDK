@@ -5,13 +5,14 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from enum import Enum
+from typing import Any
 
 from korail_py_sdk.models import errors as E
 from korail_py_sdk.models.records import REGISTRY, KorailPassengerCounts, KorailReservationJobType
 from korail_py_sdk.services.validation import _value, number, text
 
 
-def _reservation(name, arguments, form):
+def _reservation(name: str, arguments: dict[str, Any], form: dict[str, Any]) -> None:
     passengers = arguments.get("passengers") or KorailPassengerCounts()
     if not isinstance(passengers, KorailPassengerCounts):
         raise E.KorailProtocolError("Passengers must be a passenger-count value object")

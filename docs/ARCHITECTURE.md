@@ -7,7 +7,6 @@ KORAIL-py-SDK/
 ├── src/
 │   └── korail_py_sdk/
 │       ├── api/             # Public client, facade, type attachment
-│       ├── configuration/   # Device and environment configuration
 │       ├── models/          # Value objects and exception hierarchy
 │       ├── services/
 │       │   ├── authentication.py
@@ -18,9 +17,11 @@ KORAIL-py-SDK/
 │       │   ├── validation.py
 │       │   └── operations.py # Operation orchestration and remaining read rules
 │       ├── protocol/        # Request compilation, decoding, adapters, data loading
-│       ├── transport/       # HTTP, curl adaptation, admission, cleanup
+│       ├── transport/       # HTTP, curl adaptation and admission
 │       ├── security/        # Password transformation and token serialization
-│       ├── messages/        # Locale and display text handling
+│       ├── configuration.py # Device and environment configuration
+│       ├── maintenance.py   # Service cooldown and recovery probe policy
+│       ├── messages.py      # Locale and display text handling
 │       └── resources/
 │           ├── contracts/   # Interface and wire contract data
 │           └── messages/    # Vendor messages and provenance

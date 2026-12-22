@@ -5,17 +5,24 @@ from __future__ import annotations
 import dataclasses
 import re
 import time
+from typing import Any
 
 from korail_py_sdk.models import errors as E
-from korail_py_sdk.models.records import REGISTRY, KorailReservationJobType
+from korail_py_sdk.models.records import REGISTRY, KorailReservationJobType, _DefaultProtocolVersion
+from korail_py_sdk.security.diagnostic import diagnostic_token
 from korail_py_sdk.services.compatibility import ordinary_reservation, uses_declaration
 from korail_py_sdk.services.payments import _payment
 from korail_py_sdk.services.reservations import _reservation
 from korail_py_sdk.services.search import _search
 from korail_py_sdk.services.validation import number, text
 
+_THREE_DIGITS_RE = re.compile(r"[0-9]{3}")
+_TRAIN_NO_KEY_RE = re.compile(r"(?:trnNo|txtTrnNo[0-9]*)")
 
-def prepare(client, name, arguments, steps, forms):
+
+def prepare(
+    client: Any, name: str, arguments: dict[str, Any], steps: list[dict[str, Any]], forms: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     if "timestamp_ms" in arguments:
         forms[-1]["timeStamp"] = (
             arguments["timestamp_ms"] if arguments["timestamp_ms"] is not None else int(time.time() * 1000)
@@ -26,9 +33,6 @@ def prepare(client, name, arguments, steps, forms):
     if name.startswith("search_"):
         _search(arguments, forms[-1])
         # Only the built-in read-only compatibility profile changes the omitted default.
-        from korail_py_sdk.models.records import _DefaultProtocolVersion
-        from korail_py_sdk.security.diagnostic import diagnostic_token
-
         if (
             name in {"search_trains", "search_transfer_trains"}
             and not arguments.get("use_special_schedule")
@@ -59,7 +63,7 @@ def prepare(client, name, arguments, steps, forms):
         forms[-1][field] = number(arguments["passenger_count"], "Passenger count", minimum=1)
         forms[-1]["psrmClCd" if name == "get_seat_inventory" else "txtPsrmClCd"] = arguments["room_class_code"]
         if arguments.get("seat_attribute_code"):
-            if re.fullmatch(r"[0-9]{3}", arguments["seat_attribute_code"]) is None:
+            if _THREE_DIGITS_RE.fullmatch(arguments["seat_attribute_code"]) is None:
                 raise E.KorailProtocolError("Seat attribute must have three digits")
             forms[-1]["seatAttCd" if name == "get_seat_inventory" else "txtSeatAttCd"] = arguments[
                 "seat_attribute_code"
@@ -277,17 +281,12 @@ def prepare(client, name, arguments, steps, forms):
         forms[-1] = {key: forms[-1][key] for key in order if key in forms[-1]}
     for form in forms:
         for key, item in form.items():
-            if (
-                re.fullmatch(r"(?:trnNo|txtTrnNo[0-9]*)", key)
-                and isinstance(item, str)
-                and item.isascii()
-                and item.isdigit()
-            ):
+            if _TRAIN_NO_KEY_RE.fullmatch(key) and isinstance(item, str) and item.isascii() and item.isdigit():
                 form[key] = item.zfill(5)
     return steps, forms
 
 
-def finish(client, name, arguments, result):
+def finish(client: Any, name: str, arguments: dict[str, Any], result: Any) -> Any:
     if name == "recalculate_price" and arguments.get("add_to_cart"):
         from korail_py_sdk.protocol.codec import decode
 

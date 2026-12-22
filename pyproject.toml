@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "korail-py-SDK"
-version = "0.1.2"
+version = "0.1.4"
 description = "Synchronous KORAIL protocol client"
 requires-python = ">=3.11"
 authors = [{name = "sontheo"}]
@@ -61,7 +61,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 "src/korail_py_sdk/**/*.pyi" = ["F401", "F403", "F405"]
 
 [tool.mypy]
-files = ["tests/typing_consumer.py"]
+files = ["src", "tests/typing_consumer.py"]
 mypy_path = "src"
 strict = true
 follow_imports = "silent"

@@ -82,7 +82,7 @@ class KorailNetFunnelError(KorailApiError):
     message: str | None
     display_message: str
     redirect_url: str
-    def __init__(self, code: str | None, message: str | None, *, raw: object = ...) -> None: ...
+    def __init__(self, code: str | None = ..., message: str | None = ..., *, raw: object = ...) -> None: ...
 
 class KorailNoResultsError(KorailAppError):
     raw: object
@@ -214,3 +214,5 @@ class KorailNoDirectTrainError(KorailNoResultsError):
     message: str | None
     display_message: str
     redirect_url: str
+
+def classify_app_error(code: str | None, message: str | None, *, raw: object = ...) -> KorailApiError: ...

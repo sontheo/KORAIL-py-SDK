@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from korail_py_sdk.protocol.schema import load as _load_schema
+from korail_py_sdk.protocol.schema import load
 
 
 class KorailApiError(Exception):
@@ -73,7 +73,7 @@ class KorailAppError(KorailApiError):
 
     @property
     def display_message(self) -> str:
-        from korail_py_sdk.messages.catalog import resolve_error_message
+        from korail_py_sdk.messages import resolve_error_message
 
         return resolve_error_message(self.code, self.message)
 
@@ -92,14 +92,12 @@ class _ErrorDetails:
 
     @property
     def display_message(self):
-        from korail_py_sdk.messages.catalog import resolve_error_message
+        from korail_py_sdk.messages import resolve_error_message
 
         return resolve_error_message(self.code, self.message)
 
 
 def _declare_categories():
-    from korail_py_sdk.protocol.schema import load
-
     pending = dict(load("public-interface")["errors"])
     while pending:
         progressed = False
@@ -119,11 +117,8 @@ def _declare_categories():
 
 _declare_categories()
 
-_APP_ERROR_BY_CODE = {code: globals()[name] for code, name in _load_schema("error-categories").items()}
+_APP_ERROR_BY_CODE = {code: globals()[name] for code, name in load("error-categories").items()}
 
 
 def classify_app_error(code, message, *, raw=None):
-    from korail_py_sdk.protocol.schema import load
-
-    category = load("error-categories").get(code, "KorailAppError")
-    return globals().get(category, KorailAppError)(code, message, raw=raw)
+    return _APP_ERROR_BY_CODE.get(code, KorailAppError)(code, message, raw=raw)
