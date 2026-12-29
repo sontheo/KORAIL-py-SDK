@@ -531,6 +531,16 @@
         "count": 34,
         "uniques": 19
       }
+    },
+    "2026-12-27": {
+      "views": {
+        "count": 59,
+        "uniques": 22
+      },
+      "clones": {
+        "count": 34,
+        "uniques": 22
+      }
     }
   },
   "rolling_14_days": {
@@ -962,11 +972,22 @@
         "count": 584,
         "uniques": 302
       }
+    },
+    "2026-12-29": {
+      "collected_at": "2026-12-29T05:44:21Z",
+      "views": {
+        "count": 1154,
+        "uniques": 213
+      },
+      "clones": {
+        "count": 582,
+        "uniques": 300
+      }
     }
   },
   "collection": {
-    "last_attempt_at": "2026-12-28T06:43:07Z",
+    "last_attempt_at": "2026-12-29T05:44:21Z",
     "last_attempt_status": "success",
-    "last_success_at": "2026-12-28T06:43:07Z"
+    "last_success_at": "2026-12-29T05:44:21Z"
   }
 }
